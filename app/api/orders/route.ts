@@ -130,7 +130,7 @@ export async function POST(request: NextRequest) {
     if (!address) {
       address = await prisma.address.findFirst({
         where: { userId: session.id },
-        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        orderBy: [{ isDefault: 'desc' }],
         select: { id: true },
       });
     }

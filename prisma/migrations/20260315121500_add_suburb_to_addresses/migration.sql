@@ -1,0 +1,5 @@
+ALTER TABLE "addresses"
+ADD COLUMN "suburb" TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE "addresses"
+ALTER COLUMN "suburb" DROP DEFAULT;

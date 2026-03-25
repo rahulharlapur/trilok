@@ -1,0 +1,382 @@
+// Trilok Grocery E-commerce - Prisma Schema
+// Optimized for Vercel Postgres
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==================== USER & AUTH ====================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  role          UserRole  @default(CUSTOMER)
+  name          String
+  phone         String?
+  emailVerified DateTime? @map("email_verified")
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  carts           Cart[]
+  shoppingLists   ShoppingList[]
+  purchaseHistory PurchaseHistory[]
+  orders          Order[]
+  addresses       Address[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+enum PaymentStatus {
+  PAID
+  PENDING
+  FAILED
+  REFUNDED
+}
+
+model Address {
+  id         String  @id @default(cuid())
+  userId     String  @map("user_id")
+  label      String? // "Home", "Work", etc.
+  fullName   String  @map("full_name")
+  phone      String
+  street     String
+  apartment  String?
+  city       String
+  suburb     String
+  state      String
+  postalCode String  @map("postal_code")
+  country    String  @default("Australia")
+  isDefault  Boolean @default(false) @map("is_default")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@map("addresses")
+}
+
+// ==================== PRODUCTS & CATEGORIES ====================
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  icon      String? // Emoji or icon name
+  image     String?
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id            String   @id @default(cuid())
+  name          String
+  slug          String   @unique
+  description   String?
+  price         Decimal  @db.Decimal(10, 2)
+  originalPrice Decimal? @map("original_price") @db.Decimal(10, 2)
+  image         String
+  categoryId    String   @map("category_id")
+  unit          String // "kg", "each", "pack", "L", "g"
+  stockQuantity Int      @default(0) @map("stock_quantity")
+  isOnSale      Boolean  @default(false) @map("is_on_sale")
+  discount      String? // "20% OFF", "Save $2"
+  badgeText     String?  @map("badge_text") // "New", "Half Price"
+  badgeType     String?  @map("badge_type") // specials, new, sale, everyday-market, half-price
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  category          Category            @relation(fields: [categoryId], references: [id])
+  cartItems         CartItem[]
+  shoppingListItems ShoppingListItem[]
+  purchaseHistory   PurchaseHistory[]
+  orderItems        OrderItem[]
+
+  @@index([categoryId])
+  @@index([isOnSale])
+  @@index([isActive])
+  @@map("products")
+}
+
+// ==================== BANNERS & CMS ====================
+
+model Banner {
+  id              String   @id @default(cuid())
+  title           String
+  subtitle        String?
+  description     String?
+  ctaText         String   @map("cta_text")
+  ctaHref         String   @map("cta_href")
+  image           String
+  backgroundColor String   @default("#ffffff") @map("background_color")
+  promoCode       String?  @map("promo_code")
+  disclaimer      String?
+  sortOrder       Int      @default(0) @map("sort_order")
+  isActive        Boolean  @default(true) @map("is_active")
+  startDate       DateTime? @map("start_date")
+  endDate         DateTime? @map("end_date")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  badges BannerBadge[]
+
+  @@map("banners")
+}
+
+model BannerBadge {
+  id              String  @id @default(cuid())
+  bannerId        String  @map("banner_id")
+  text            String
+  backgroundColor String  @default("#ffd700") @map("background_color")
+  icon            String?
+
+  banner Banner @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+
+  @@map("banner_badges")
+}
+
+model Deal {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  image       String
+  ctaText     String   @default("Shop now") @map("cta_text")
+  ctaHref     String   @map("cta_href")
+
+  // Price display options
+  priceType  String? @map("price_type") // single, multi-buy, percentage
+  price      Decimal? @db.Decimal(10, 2)
+  quantity   Int? // For multi-buy
+  percentage Int? // For percentage off
+  unit       String? // "kg", etc.
+
+  sortOrder Int       @default(0) @map("sort_order")
+  isActive  Boolean   @default(true) @map("is_active")
+  startDate DateTime? @map("start_date")
+  endDate   DateTime? @map("end_date")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  tags DealTag[]
+
+  @@map("deals")
+}
+
+model DealTag {
+  id              String  @id @default(cuid())
+  dealId          String  @map("deal_id")
+  text            String
+  backgroundColor String  @map("background_color")
+  textColor       String  @default("#333333") @map("text_color")
+
+  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@map("deal_tags")
+}
+
+model QuickLink {
+  id        String  @id @default(cuid())
+  title     String
+  href      String
+  icon      String
+  badge     String?
+  sortOrder Int     @default(0) @map("sort_order")
+  isActive  Boolean @default(true) @map("is_active")
+
+  @@map("quick_links")
+}
+
+// ==================== CART ====================
+
+model Cart {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  sessionId String?  @map("session_id") // For guest carts
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user  User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@index([userId])
+  @@index([sessionId])
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String   @map("cart_id")
+  productId String   @map("product_id")
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
+
+// ==================== SHOPPING LISTS ====================
+
+model ShoppingList {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  name      String
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items ShoppingListItem[]
+
+  @@map("shopping_lists")
+}
+
+model ShoppingListItem {
+  id             String   @id @default(cuid())
+  shoppingListId String   @map("shopping_list_id")
+  productId      String   @map("product_id")
+  quantity       Int      @default(1)
+  isChecked      Boolean  @default(false) @map("is_checked")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  // Relations
+  shoppingList ShoppingList @relation(fields: [shoppingListId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id])
+
+  @@unique([shoppingListId, productId])
+  @@map("shopping_list_items")
+}
+
+model PurchaseHistory {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  productId   String   @map("product_id")
+  quantity    Int
+  purchasedAt DateTime @default(now()) @map("purchased_at")
+
+  // Relations
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([userId])
+  @@map("purchase_history")
+}
+
+// ==================== ORDERS ====================
+
+model Order {
+  id             String   @id @default(cuid())
+  orderNumber    String   @unique @map("order_number")
+  userId         String   @map("user_id")
+  addressId      String?  @map("address_id")
+  status         String   @default("pending") // pending, confirmed, processing, shipped, delivered, cancelled
+  paymentStatus  PaymentStatus @default(PAID) @map("payment_status")
+  subtotal       Decimal  @db.Decimal(10, 2)
+  deliveryFee    Decimal  @default(0) @map("delivery_fee") @db.Decimal(10, 2)
+  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(10, 2)
+  total          Decimal  @db.Decimal(10, 2)
+  promoCode      String?  @map("promo_code")
+  deliveryNotes  String?  @map("delivery_notes")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user    User        @relation(fields: [userId], references: [id])
+  address Address?    @relation(fields: [addressId], references: [id])
+  items   OrderItem[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([paymentStatus])
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String   @map("order_id")
+  productId   String   @map("product_id")
+  productName String   @map("product_name") // Snapshot at time of order
+  price       Decimal  @db.Decimal(10, 2) // Snapshot at time of order
+  quantity    Int
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Relations
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+// ==================== PROMO CODES ====================
+
+model PromoCode {
+  id            String    @id @default(cuid())
+  code          String    @unique
+  description   String?
+  discountType  String    @map("discount_type") // percentage, fixed, free_delivery
+  discountValue Decimal?  @map("discount_value") @db.Decimal(10, 2)
+  minOrderValue Decimal?  @map("min_order_value") @db.Decimal(10, 2)
+  maxUses       Int?      @map("max_uses")
+  currentUses   Int       @default(0) @map("current_uses")
+  startDate     DateTime? @map("start_date")
+  endDate       DateTime? @map("end_date")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@map("promo_codes")
+}
+
+// ==================== STORES ====================
+
+model Store {
+  id           String   @id @default(cuid())
+  name         String
+  address      String
+  city         String
+  state        String
+  postalCode   String   @map("postal_code")
+  phone        String?
+  latitude     Decimal? @db.Decimal(10, 8)
+  longitude    Decimal? @db.Decimal(11, 8)
+  openingHours Json?    @map("opening_hours") // {"mon": "8:00-21:00", ...}
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("stores")
+}
+
+// ==================== NEWSLETTER ====================
+
+model NewsletterSubscriber {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  isActive       Boolean   @default(true) @map("is_active")
+  subscribedAt   DateTime  @default(now()) @map("subscribed_at")
+  unsubscribedAt DateTime? @map("unsubscribed_at")
+
+  @@map("newsletter_subscribers")
+}
